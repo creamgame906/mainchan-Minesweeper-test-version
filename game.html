@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>マインちゃんスイーパー（お試し版）</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 20px;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        h1 { margin: 0 0 10px 0; font-size: 1.2rem; color: #333; }
+        p { margin: 0 0 15px 0; font-size: 0.9rem; color: #666; }
+
+        .game-container {
+            background-color: #bdbdbd;
+            padding: 10px;
+            border: 4px solid #fff;
+            border-right-color: #7b7b7b;
+            border-bottom-color: #7b7b7b;
+            border-radius: 4px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #c0c0c0;
+            border: 2px solid #7b7b7b;
+            border-right-color: #fff;
+            border-bottom-color: #fff;
+            padding: 5px 10px;
+            margin-bottom: 10px;
+        }
+
+        .counter {
+            background-color: #000;
+            color: red;
+            font-family: 'Courier New', monospace;
+            font-size: 1.5rem;
+            padding: 2px 5px;
+            border: 1px solid #7b7b7b;
+            width: 50px;
+            text-align: center;
+        }
+
+        #face-btn {
+            width: 50px;
+            height: 50px;
+            background-size: cover;
+            background-position: center;
+            border: 2px solid #fff;
+            border-right-color: #7b7b7b;
+            border-bottom-color: #7b7b7b;
+            cursor: pointer;
+            background-color: #c0c0c0;
+        }
+        #face-btn:active {
+            border: 2px solid #7b7b7b;
+            border-right-color: #fff;
+            border-bottom-color: #fff;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(9, 35px);
+            grid-template-rows: repeat(9, 35px);
+            gap: 1px;
+            background-color: #7b7b7b;
+        }
+
+        .cell {
+            width: 35px;
+            height: 35px;
+            background-color: #c0c0c0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            font-size: 18px;
+            cursor: pointer;
+            border: 3px solid #fff;
+            border-right-color: #7b7b7b;
+            border-bottom-color: #7b7b7b;
+        }
+
+        .cell.revealed {
+            border: 1px solid #999;
+            background-color: #dcdcdc;
+        }
+
+        .cell.flagged {
+            background-image: url('1000048008.jpg'); /* 旗 */
+            background-size: cover;
+            background-position: center;
+        }
+
+        .cell.mine-exploded {
+            background-color: red;
+            background-image: url('1000048002.jpg'); /* 爆発 */
+            background-size: cover;
+            background-position: center;
+            border: 1px solid #999;
+        }
+
+        .c1 { color: blue; }
+        .c2 { color: green; }
+        .c3 { color: red; }
+        .c4 { color: darkblue; }
+        .c5 { color: brown; }
+        .c6 { color: teal; }
+        .c7 { color: black; }
+        .c8 { color: gray; }
+
+        /* --- クリア画面 (モーダル) スタイル --- */
+        #clear-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7); /* 半透明の黒 */
+            display: none; /* 初期状態は非表示 */
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        #clear-content {
+            background-color: #fff;
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
+            transform: scale(1.1);
+        }
+
+        #clear-message {
+            font-size: 2rem;
+            color: #d8b800;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px #000;
+        }
+
+        #clear-image {
+            width: 100px;
+            height: 100px;
+            background-size: cover;
+            margin: 10px auto;
+        }
+        
+        #clear-close {
+            margin-top: 15px;
+            font-size: 1rem;
+            color: #555;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>マインちゃんスイーパー（お試し版）</h1>
+    <p>タップで開く / 長押しで旗</p>
+
+    <div class="game-container">
+        <div class="header">
+            <div id="mines-count" class="counter">010</div>
+            <div id="face-btn"></div>
+            <div id="timer" class="counter">000</div>
+        </div>
+        <div id="grid"></div>
+
+        <div id="clear-screen">
+            <div id="clear-content">
+                <div id="clear-message">🎉 おめでとう！ 🎉</div>
+                <div id="clear-image"></div>
+                <div id="clear-close">タップ/クリックで閉じる</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 設定
+        const ROWS = 9;
+        const COLS = 9;
+        const MINES = 10;
+        
+        // 画像ファイル名
+        const IMG_NORMAL = 'unnamed.jpg';
+        const IMG_FLAG = '1000048008.jpg';
+        const IMG_WIN = '1000048003.jpg';
+        const IMG_LOSE = '1000048002.jpg';
+
+        // 音声ファイル名
+        const AUDIO_BGM_FILE = 'マインちゃんスイーパーｂｇｍ.mp3';
+        const AUDIO_WIN_FILE_1 = 'マインちゃんスイーパー成功音.mp3'; // 成功音 1
+        const AUDIO_WIN_FILE_2 = 'マインちゃんスイーパー　クリア.mp3'; // 成功音 2
+        const AUDIO_LOSE_FILE = 'マインちゃんスイーパー失敗音.mp3';
+
+        // Audioオブジェクトの作成
+        const bgm = new Audio(AUDIO_BGM_FILE);
+        bgm.loop = true;
+        bgm.volume = 0.4;
+
+        const winSound1 = new Audio(AUDIO_WIN_FILE_1); // 成功音 1
+        const winSound2 = new Audio(AUDIO_WIN_FILE_2); // 成功音 2
+        const loseSound = new Audio(AUDIO_LOSE_FILE);
+
+        let grid = [];
+        let gameOver = false;
+        let flags = 0;
+        let seconds = 0;
+        let timerInterval;
+        let firstClick = true;
+        let soundStarted = false;
+
+        const gridElement = document.getElementById('grid');
+        const faceBtn = document.getElementById('face-btn');
+        const minesCountElement = document.getElementById('mines-count');
+        const timerElement = document.getElementById('timer');
+        const clearScreen = document.getElementById('clear-screen');
+        const clearImage = document.getElementById('clear-image');
+
+        let pressTimer;
+        const LONG_PRESS_DURATION = 500;
+
+        function tryStartBGM() {
+            if (!soundStarted && !gameOver) {
+                bgm.play().then(() => {
+                    soundStarted = true;
+                }).catch(e => {
+                    console.log("Audio auto-play blocked.");
+                });
+            } else if (soundStarted && !gameOver && bgm.paused) {
+                bgm.play();
+            }
+        }
+
+        function stopBGM() {
+            bgm.pause();
+            bgm.currentTime = 0;
+        }
+
+        function initGame() {
+            // モーダルを閉じる
+            clearScreen.style.display = 'none';
+
+            // 音のリセット
+            stopBGM();
+            winSound1.pause(); winSound1.currentTime = 0;
+            winSound2.pause(); winSound2.currentTime = 0;
+            loseSound.pause(); loseSound.currentTime = 0;
+            
+            if (soundStarted) {
+                bgm.play();
+            }
+
+            grid = [];
+            gameOver = false;
+            flags = 0;
+            seconds = 0;
+            firstClick = true;
+            clearInterval(timerInterval);
+            timerElement.textContent = '000';
+            minesCountElement.textContent = String(MINES).padStart(3, '0');
+            faceBtn.style.backgroundImage = `url('${IMG_NORMAL}')`;
+            gridElement.innerHTML = '';
+            
+            for (let r = 0; r < ROWS; r++) {
+                let row = [];
+                for (let c = 0; c < COLS; c++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = r;
+                    cell.dataset.col = c;
+                    addInteraction(cell, r, c);
+                    gridElement.appendChild(cell);
+                    row.push({
+                        element: cell,
+                        isMine: false,
+                        isRevealed: false,
+                        isFlagged: false,
+                        neighborMines: 0
+                    });
+                }
+                grid.push(row);
+            }
+        }
+
+        function addInteraction(cell, r, c) {
+            cell.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                tryStartBGM();
+                toggleFlag(r, c);
+            });
+
+            const startPress = (e) => {
+                tryStartBGM();
+                if (gameOver || grid[r][c].isRevealed) return;
+                pressTimer = setTimeout(() => {
+                    toggleFlag(r, c);
+                    pressTimer = null;
+                }, LONG_PRESS_DURATION);
+            };
+
+            const endPress = (e) => {
+                if (gameOver) return;
+                if (pressTimer) {
+                    clearTimeout(pressTimer);
+                    if (!grid[r][c].isFlagged) {
+                        revealCell(r, c);
+                    }
+                }
+            };
+            
+            cell.addEventListener('mousedown', (e) => {
+                if(e.button === 0) startPress(e);
+            });
+            cell.addEventListener('mouseup', (e) => {
+                if(e.button === 0) endPress(e);
+            });
+
+            cell.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                startPress(e);
+            }, {passive: false});
+            
+            cell.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                endPress(e);
+            });
+        }
+        
+        function placeMines(safeR, safeC) {
+            let placed = 0;
+            while (placed < MINES) {
+                let r = Math.floor(Math.random() * ROWS);
+                let c = Math.floor(Math.random() * COLS);
+                if (!grid[r][c].isMine && !(Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1)) {
+                    grid[r][c].isMine = true;
+                    placed++;
+                }
+            }
+            calculateNeighbors();
+            startTimer();
+        }
+
+        function calculateNeighbors() {
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (grid[r][c].isMine) continue;
+                    let count = 0;
+                    for (let dr = -1; dr <= 1; dr++) {
+                        for (let dc = -1; dc <= 1; dc++) {
+                            let nr = r + dr, nc = c + dc;
+                            if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS && grid[nr][nc].isMine) {
+                                count++;
+                            }
+                        }
+                    }
+                    grid[r][c].neighborMines = count;
+                }
+            }
+        }
+
+        function revealCell(r, c) {
+            if (gameOver || grid[r][c].isRevealed || grid[r][c].isFlagged) return;
+
+            if (firstClick) {
+                placeMines(r, c);
+                firstClick = false;
+            }
+
+            const cellData = grid[r][c];
+            cellData.isRevealed = true;
+            cellData.element.classList.add('revealed');
+
+            if (cellData.isMine) {
+                gameOverLose();
+                return;
+            }
+
+            if (cellData.neighborMines > 0) {
+                cellData.element.textContent = cellData.neighborMines;
+                cellData.element.classList.add(`c${cellData.neighborMines}`);
+            } else {
+                for (let dr = -1; dr <= 1; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        let nr = r + dr, nc = c + dc;
+                        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+                            revealCell(nr, nc);
+                        }
+                    }
+                }
+            }
+
+            checkWin();
+        }
+
+        function toggleFlag(r, c) {
+            if (gameOver || grid[r][c].isRevealed) return;
+            const cellData = grid[r][c];
+            if (cellData.isFlagged) {
+                cellData.isFlagged = false;
+                cellData.element.classList.remove('flagged');
+                flags--;
+            } else {
+                cellData.isFlagged = true;
+                cellData.element.classList.add('flagged');
+                flags++;
+                if (navigator.vibrate) navigator.vibrate(50);
+            }
+            minesCountElement.textContent = String(MINES - flags).padStart(3, '0');
+        }
+
+        function gameOverLose() {
+            gameOver = true;
+            clearInterval(timerInterval);
+            faceBtn.style.backgroundImage = `url('${IMG_LOSE}')`;
+            
+            stopBGM();
+            loseSound.currentTime = 0;
+            loseSound.play();
+
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (grid[r][c].isMine) {
+                        grid[r][c].element.classList.add('mine-exploded');
+                    }
+                }
+            }
+        }
+
+        function checkWin() {
+            let revealedCount = 0;
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    if (grid[r][c].isRevealed) revealedCount++;
+                }
+            }
+            if (revealedCount === (ROWS * COLS - MINES)) {
+                gameOver = true;
+                clearInterval(timerInterval);
+                faceBtn.style.backgroundImage = `url('${IMG_WIN}')`;
+                minesCountElement.textContent = "000";
+
+                // ★音声処理：2つの成功音を同時に再生★
+                stopBGM();
+                
+                winSound1.currentTime = 0;
+                winSound1.play(); 
+                
+                winSound2.currentTime = 0;
+                winSound2.play();
+                
+                // ★クリア画面の表示★
+                showClearScreen();
+            }
+        }
+
+        function showClearScreen() {
+            clearImage.style.backgroundImage = `url('${IMG_WIN}')`;
+            clearScreen.style.display = 'flex';
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                seconds++;
+                if (seconds > 999) seconds = 999;
+                timerElement.textContent = String(seconds).padStart(3, '0');
+            }, 1000);
+        }
+
+        // リセットボタン
+        faceBtn.addEventListener('click', () => {
+            tryStartBGM();
+            initGame();
+        });
+
+        // クリア画面をタップ/クリックで閉じる
+        clearScreen.addEventListener('click', () => {
+            clearScreen.style.display = 'none';
+        });
+
+        initGame();
+
+    </script>
+</body>
+</html>
