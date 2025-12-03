@@ -1,0 +1,2 @@
+# mainchan-Minesweeper-test-version
+星雲まいんさんのファンアートを使ったマインスイーパーです。お試しで作ってみました。何かあればXのクリームGAMEまでご連絡くださいませ
